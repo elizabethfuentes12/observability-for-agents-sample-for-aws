@@ -41,7 +41,7 @@ strands_telemetry.setup_console_exporter()
 
 # Uncomment to use Amazon Bedrock instead (uses your AWS credentials, no OpenAI key):
 # from strands.models import BedrockModel
-# model = BedrockModel(model_id="global.anthropic.claude-sonnet-4-6")
+# model = BedrockModel(model_id="us.anthropic.claude-sonnet-4-5-20250929-v1:0")
 model = OpenAIModel(model_id="gpt-4o-mini")
 
 SYSTEM_PROMPT = (

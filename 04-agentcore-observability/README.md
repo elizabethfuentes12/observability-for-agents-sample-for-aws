@@ -2,24 +2,26 @@
 
 [![Python](https://img.shields.io/badge/Python-3.11+-green.svg)](https://python.org) [![Strands Agents](https://img.shields.io/badge/Strands_Agents-1.47.0-blue.svg)](https://strandsagents.com/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) [![Amazon Bedrock AgentCore](https://img.shields.io/badge/Amazon_Bedrock-AgentCore-FF9900.svg)](https://aws.amazon.com/bedrock/agentcore/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) [![Amazon CloudWatch](https://img.shields.io/badge/CloudWatch-GenAI_Observability-FF9900.svg)](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/view-observability-data-cloudwatch.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el)
 
-> Demos 01-03 ran locally and printed metrics/traces to your terminal. Here we deploy **the same travel agent** to **Amazon Bedrock AgentCore Runtime** — the tools are now Lambda functions behind an **AgentCore Gateway**, and `book_flight` writes to **DynamoDB**. Everything the agent does becomes visible in **Amazon CloudWatch GenAI Observability** with automatic OpenTelemetry instrumentation.
+> Demos 01-03 ran locally and printed metrics/traces to your terminal. Here we deploy **the same travel agent** to **Amazon Bedrock AgentCore Runtime**, and `book_flight` writes to **DynamoDB**. Everything the agent does becomes visible in **Amazon CloudWatch GenAI Observability** with automatic OpenTelemetry instrumentation. This folder ships **two deployment shapes** of that same agent — a CDK stack (tools as Lambda functions behind an **AgentCore Gateway**) and a boto3 script (tools running **inside the Runtime**, like demos 01-03).
 
 ---
 
 ## What's in this folder
 
-Two ways to deploy the same thing. Pick one — you don't need both.
+Two ways to deploy the same agent. Pick one — you don't need both. They share the same agent code, tools, DynamoDB table, and CloudWatch observability, but differ in **where the tools run**.
 
-| Method | Folder | When to use it |
-|---|---|---|
-| **AWS CDK** | [`cdk/`](./cdk/) | Reproducible, single-command deployment (`cdk deploy`). Recommended if you already use CDK. |
-| **boto3 script** | [`boto3/`](./boto3/) | Step-by-step deploy script that prints every AWS API call as it runs. Best for learning what's happening under the hood, or for workshops. |
+| Method | Folder | Tool hosting | When to use it |
+|---|---|---|---|
+| **AWS CDK** | [`cdk/`](./cdk/) | Tools as **Lambda functions** behind an **AgentCore Gateway** (MCP) | Reproducible, single-command deployment (`cdk deploy`). Recommended if you already use CDK and want to see the Gateway hop in your traces. |
+| **boto3 script** | [`boto3/`](./boto3/) | Tools run **inside the Runtime** (same as demos 01-03) | Step-by-step deploy script that prints every AWS API call as it runs. Best for learning what's happening under the hood, or for workshops. |
 
-Both deploy the **exact same infrastructure**: a Strands travel agent running on AgentCore Runtime, with three tools (`search_flights`, `get_weather`, `book_flight`) served via AgentCore Gateway as Lambda functions over MCP (Model Context Protocol), and a DynamoDB table for flight bookings.
+Both run a Strands travel agent on AgentCore Runtime with the same three tools (`search_flights`, `get_weather`, `book_flight`) and a DynamoDB `FlightBookings` table. The difference is the tool topology: the **CDK** path serves tools via an AgentCore Gateway as Lambda functions over MCP (Model Context Protocol); the **boto3** path keeps the tools inside the agent. The three observability layers (metrics, traces, attributes) work the same either way — the Gateway just adds one more instrumented hop you'll see in the trace tree.
 
 ---
 
 ## Architecture (what gets deployed)
+
+### CDK path — tools as Lambdas behind an AgentCore Gateway
 
 ```
                                                      ┌──────────────────────────────┐
@@ -50,9 +52,26 @@ Both deploy the **exact same infrastructure**: a Strands travel agent running on
                                                                                             │   DynamoDB       │
                                                                                             │   FlightBookings │
                                                                                             └──────────────────┘
+```
 
+### boto3 path — tools inside the Runtime (like demos 01-03)
+
+```
+                                                     ┌──────────────────────────────────────┐
+                                                     │   AgentCore Runtime                  │
+    User invocation ─────────────────────────────►   │   ┌────────────────────────────┐    │
+    (aws bedrock-agentcore invoke-agent-runtime)     │   │ travel_agent.py            │    │
+                                                     │   │ Strands + Bedrock Claude   │    │
+                                                     │   │ tools: search_flights,     │    │
+                                                     │   │        get_weather,        │    │
+                                                     │   │        book_flight ────────┼────┼──► DynamoDB
+                                                     │   └────────────────────────────┘    │    FlightBookings
+                                                     └──────────────────────────────────────┘
+```
+
+```
      ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-     │  Everything above is auto-instrumented with OpenTelemetry by AgentCore Runtime.                  │
+     │  Both shapes are auto-instrumented with OpenTelemetry by AgentCore Runtime.                       │
      │  Traces, metrics, and logs flow into Amazon CloudWatch GenAI Observability with zero extra code. │
      └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -77,20 +96,21 @@ Before deploying either version:
 - **Model access** to `us.anthropic.claude-sonnet-4-5` (or your preferred Bedrock model) enabled in the [Bedrock console](https://console.aws.amazon.com/bedrock/home?#/modelaccess).
 - **CloudWatch Transaction Search enabled** — first-time users of AgentCore Observability must enable this once per account. Follow the [official guide](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el#observability-configure-builtin).
 - **Python 3.11+** and [`uv`](https://docs.astral.sh/uv/) installed locally.
-- A **Duffel sandbox token** for `search_flights` (free at [app.duffel.com](https://app.duffel.com) → More → Developers → Access tokens). Set it as `DUFFEL_API_KEY` in the environment the Lambda reads.
+- A **Duffel sandbox token** for `search_flights` (free at [app.duffel.com](https://app.duffel.com) → More → Developers → Access tokens). Set it as `DUFFEL_API_KEY` in the deploy environment; it's passed through to wherever `search_flights` runs (the Runtime for boto3, the Lambda for CDK).
 
 ---
 
 ## Choosing between CDK and boto3
 
-Both paths reach the same end state. Differences:
+Both paths give you the same agent and the same observability in CloudWatch; they differ in tool topology and workflow:
 
 | | CDK | boto3 script |
 |---|---|---|
+| Tool hosting | Lambdas behind an AgentCore Gateway | Inside the Runtime |
 | Deploy time | ~5–8 min | ~10–12 min (prints each step) |
 | Command | `cdk deploy` | `uv run python deploy_agentcore.py` |
 | Rollback | `cdk destroy` | `uv run python cleanup.py` |
-| Best for | Reproducible deployment | Understanding each API call |
+| Best for | Reproducible deploy + Gateway hop in traces | Understanding each API call |
 | Prerequisites | CDK v2 installed | boto3 + starter toolkit |
 
 ---
@@ -117,23 +137,21 @@ Then open the CloudWatch GenAI Observability dashboard and find your session und
 
 Deleting the deployed resources completely:
 
-- **CDK**: `cd cdk && cdk destroy`
-- **boto3**: `cd boto3 && uv run python cleanup.py`
-
-Both remove the AgentCore Runtime, Gateway, Lambda functions, IAM roles, ECR repo (if any), CodeBuild project (if any), and the DynamoDB `FlightBookings` table (`RemovalPolicy.DESTROY`).
+- **CDK**: `cd cdk && cdk destroy` — removes the Runtime, Gateway, Lambda functions, IAM roles, and the DynamoDB `FlightBookings` table (all `RemovalPolicy.DESTROY`).
+- **boto3**: `cd boto3 && uv run python cleanup.py` — removes the Runtime, its IAM execution role, the DynamoDB `FlightBookings` table, and the ECR repo + CodeBuild project the starter toolkit created (no Gateway or Lambdas exist in this path).
 
 ---
 
 ## Frequently asked questions
 
 **Do I need to deploy both the CDK and the boto3 versions?**
-No. Both deploy the exact same infrastructure; pick the one that matches how you work. CDK for a reproducible one-command deploy, boto3 for seeing every API call.
+No. Both give you the same agent and the same CloudWatch observability; they differ only in tool topology (CDK runs tools as Lambdas behind a Gateway; boto3 runs them inside the Runtime). Pick the one that matches how you work — CDK for a reproducible one-command deploy, boto3 for seeing every API call.
 
 **Why don't my traces appear in CloudWatch?**
 The most common cause is CloudWatch Transaction Search not being enabled. It's a one-time, per-account setup — follow the [official guide](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el#observability-configure-builtin) and invoke the agent again.
 
 **Does cleanup really remove everything?**
-Yes. Both paths delete the AgentCore Runtime, Gateway, Lambda functions, IAM roles, ECR repo and CodeBuild project (if created), and the DynamoDB `FlightBookings` table. No orphaned resources.
+Yes. `cdk destroy` deletes the Runtime, Gateway, Lambdas, IAM roles, and the DynamoDB table. `boto3/cleanup.py` deletes the Runtime, its IAM role, the DynamoDB table, and the ECR repo + CodeBuild project the starter toolkit created (this path has no Gateway or Lambdas). No orphaned resources either way.
 
 **Can I use a different Bedrock model?**
 Yes. The default is `us.anthropic.claude-sonnet-4-5`; both paths let you override the model ID (CDK context / environment variable). Make sure the model is enabled in your account's Bedrock model access first.

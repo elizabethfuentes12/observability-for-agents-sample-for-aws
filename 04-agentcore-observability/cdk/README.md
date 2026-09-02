@@ -56,7 +56,7 @@ Then open **CloudWatch → GenAI Observability** in the AWS console to see trace
 The default is `us.anthropic.claude-sonnet-4-5`. Override at deploy time:
 
 ```bash
-cdk deploy TravelAgentObservabilityStack -c bedrock_model_id=global.anthropic.claude-sonnet-4-6
+cdk deploy TravelAgentObservabilityStack -c bedrock_model_id=us.anthropic.claude-sonnet-4-5-20250929-v1:0
 ```
 
 ## Cleanup

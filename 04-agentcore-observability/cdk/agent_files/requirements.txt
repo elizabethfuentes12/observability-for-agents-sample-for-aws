@@ -1,4 +1,4 @@
-strands-agents[otel]>=1.44.0
+strands-agents[otel]>=1.47.0
 bedrock-agentcore
 aws-opentelemetry-distro
 boto3
