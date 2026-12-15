@@ -33,10 +33,12 @@ aws secretsmanager create-secret \
 cdk deploy TravelAgentObservabilityStack
 ```
 
+Resource names are fixed (`FlightBookings` table, `TravelAgentRuntime`, `TravelAgentGateway`, `travel-agent-*` Lambdas), so do not deploy this stack in an account/region where the `boto3/` path of demo 04 is still deployed; run `boto3/cleanup.py` first.
+
 Deploy takes ~5–8 minutes. The stack outputs:
 
 - `AgentRuntimeArn` — invoke the agent with this ARN.
-- `GatewayUrl` — the MCP endpoint the runtime talks to. It uses AWS IAM (SigV4) inbound auth, and only the runtime's role can call it.
+- `GatewayUrl` — the MCP endpoint the runtime talks to. It uses AWS IAM (SigV4, service `bedrock-agentcore`) inbound auth: unsigned calls get 401. The stack grants `bedrock-agentcore:InvokeGateway` on this gateway only to the runtime's role; other principals in the account need that permission in their own policies.
 - `FlightBookingsTableName` — the DynamoDB table for confirmed bookings.
 
 ## Invoke

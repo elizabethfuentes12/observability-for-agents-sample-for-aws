@@ -77,7 +77,7 @@ class AgentCoreGateway(Construct):
                 fn.add_environment("DUFFEL_SECRET_NAME", duffel_secret.secret_name)
                 duffel_secret.grant_read(fn)
 
-            self.gateway.add_lambda_target(
+            target = self.gateway.add_lambda_target(
                 f"{tool_name}Target",
                 gateway_target_name=tool_name.replace("_", "-"),
                 lambda_function=fn,
@@ -89,3 +89,6 @@ class AgentCoreGateway(Construct):
                     )
                 ]),
             )
+            # The target create call checks that the gateway role can invoke the Lambda,
+            # so wait for the role's policy (add_lambda_target does not add this dependency).
+            target.node.add_dependency(self.gateway.role)
