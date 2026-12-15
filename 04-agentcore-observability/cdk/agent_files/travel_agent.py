@@ -1,6 +1,7 @@
 """Travel agent runtime — deployed to Amazon Bedrock AgentCore Runtime.
 
-Loads the AgentCore Gateway URL from an env var, connects via MCP streamable-HTTP, wraps
+Loads the AgentCore Gateway URL from an env var, connects via MCP streamable-HTTP signed
+with SigV4 (the gateway uses AWS_IAM inbound auth), wraps
 the agent with Strands, and exposes an /invocations endpoint through BedrockAgentCoreApp.
 
 Observability is automatic when running inside AgentCore Runtime — no explicit
@@ -10,7 +11,7 @@ StrandsTelemetry setup is needed; the runtime instruments the process for you.
 import os
 
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
-from mcp.client.streamable_http import streamablehttp_client
+from mcp_proxy_for_aws.client import aws_iam_streamablehttp_client
 from strands import Agent
 from strands.models import BedrockModel
 from strands.tools.mcp import MCPClient
@@ -18,7 +19,7 @@ from strands.tools.mcp import MCPClient
 app = BedrockAgentCoreApp()
 
 GATEWAY_URL = os.environ["AGENTCORE_GATEWAY_URL"]
-MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "us.anthropic.claude-sonnet-4-5-20250929-v1:0")
+MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "global.anthropic.claude-sonnet-4-6")
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
 
 SYSTEM_PROMPT = (
@@ -27,9 +28,9 @@ SYSTEM_PROMPT = (
 )
 
 # Connect to the AgentCore Gateway once at cold start; the MCP client stays open across
-# invocations. AgentCore Gateway signs requests with the runtime's IAM role, so no
-# credentials are passed here.
-_mcp = MCPClient(lambda: streamablehttp_client(GATEWAY_URL))
+# invocations. Requests are SigV4-signed with the runtime's IAM role.
+_mcp = MCPClient(lambda: aws_iam_streamablehttp_client(
+    GATEWAY_URL, aws_service="bedrock-agentcore", aws_region=AWS_REGION))
 _mcp.__enter__()  # noqa: pylint keep-open
 _tools = _mcp.list_tools_sync()
 

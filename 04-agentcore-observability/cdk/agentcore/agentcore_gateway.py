@@ -1,130 +1,91 @@
-"""AgentCore Gateway + one Lambda per tool.
+"""AgentCore Gateway (AWS_IAM inbound auth) + one Lambda per tool.
 
 Reads ../tool_schemas/tools.json, and for each entry creates:
-  - a Python 3.11 Lambda with source from ../lambda_tools/<name>/
-  - a CfnGatewayTarget wiring that Lambda to the MCP gateway
+  - a Python 3.13 ARM64 Lambda with source from ../lambda_tools/<name>/ and its own role
+  - a gateway target wiring that Lambda to the MCP gateway
 
-Property class names verified against aws-cdk-lib's aws_bedrockagentcore module
-(GatewayProtocolConfigurationProperty, McpTargetConfigurationProperty, etc.).
+Only book_flight can write to DynamoDB, and only search_flights can read the Duffel secret.
 """
 
 import json
 import pathlib
 
-from aws_cdk import Duration, Stack
+from aws_cdk import Duration
 from aws_cdk import aws_bedrockagentcore as agentcore
 from aws_cdk import aws_dynamodb as dynamodb
-from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as _lambda
+from aws_cdk import aws_secretsmanager as secretsmanager
 from constructs import Construct
 
 
+def _schema(d: dict) -> agentcore.SchemaDefinition:
+    return agentcore.SchemaDefinition(
+        type=agentcore.SchemaDefinitionType.of(d["type"]),
+        description=d.get("description"),
+        required=d.get("required"),
+        properties={k: _schema(v) for k, v in d["properties"].items()} if "properties" in d else None,
+    )
+
+
 class AgentCoreGateway(Construct):
-    """MCP gateway backed by one Lambda per tool. Registers each tool as a gateway target."""
+    """MCP gateway backed by one Lambda per tool. Callers must sign requests with SigV4."""
 
     def __init__(self, scope: Construct, construct_id: str, *,
                  gateway_name: str,
-                 agentcore_role: iam.IRole,
                  flight_bookings_table: dynamodb.ITable,
-                 duffel_api_key: str,
+                 duffel_secret: secretsmanager.ISecret,
                  tool_lambda_name_prefix: str = "travel-agent-",
                  **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        stack = Stack.of(self)
         here = pathlib.Path(__file__).resolve().parent.parent  # cdk/
-        schemas_path = here / "tool_schemas" / "tools.json"
+        tool_schemas = json.loads((here / "tool_schemas" / "tools.json").read_text())
         lambda_root = here / "lambda_tools"
 
-        tool_schemas = json.loads(schemas_path.read_text())
-
-        # Shared Lambda execution role: CloudWatch logs + selective DynamoDB access.
-        lambda_role = iam.Role(
-            self,
-            "ToolLambdaRole",
-            assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
-            managed_policies=[
-                iam.ManagedPolicy.from_aws_managed_policy_name(
-                    "service-role/AWSLambdaBasicExecutionRole"),
-            ],
-        )
-        flight_bookings_table.grant_read_write_data(lambda_role)
-
-        # The AgentCore Gateway itself.
-        self.gateway = agentcore.CfnGateway(
+        self.gateway = agentcore.Gateway(
             self,
             "Gateway",
-            name=gateway_name,
-            protocol_type="MCP",
-            authorizer_type="NONE",
-            role_arn=agentcore_role.role_arn,
+            gateway_name=gateway_name,
             description="Travel agent tool gateway",
-            protocol_configuration=agentcore.CfnGateway.GatewayProtocolConfigurationProperty(
-                mcp=agentcore.CfnGateway.MCPGatewayConfigurationProperty(
-                    instructions=("Travel agent tools: search flights via Duffel sandbox, "
-                                   "check weather via Open-Meteo, book flights to DynamoDB."),
-                    search_type="SEMANTIC",
-                    supported_versions=["2025-03-26"],
-                )
+            authorizer_configuration=agentcore.GatewayAuthorizer.using_aws_iam(),
+            protocol_configuration=agentcore.GatewayProtocol.mcp(
+                instructions=("Travel agent tools: search flights via Duffel sandbox, "
+                              "check weather via Open-Meteo, book flights to DynamoDB."),
+                search_type=agentcore.McpGatewaySearchType.SEMANTIC,
+                supported_versions=[agentcore.MCPProtocolVersion.MCP_2025_03_26],
             ),
         )
 
-        # For each tool in tools.json, create a Lambda + a Gateway target that binds it.
         for schema in tool_schemas:
             tool_name = schema["name"]
-            fn_name = f"{tool_lambda_name_prefix}{tool_name}"
-            source_dir = str(lambda_root / tool_name)
-
             fn = _lambda.Function(
                 self,
                 f"{tool_name}Function",
-                function_name=fn_name,
-                runtime=_lambda.Runtime.PYTHON_3_11,
+                function_name=f"{tool_lambda_name_prefix}{tool_name}",
+                runtime=_lambda.Runtime.PYTHON_3_13,
                 architecture=_lambda.Architecture.ARM_64,
                 handler="lambda_function.handler",
-                code=_lambda.Code.from_asset(source_dir),
+                code=_lambda.Code.from_asset(str(lambda_root / tool_name)),
                 timeout=Duration.seconds(30),
                 memory_size=256,
-                role=lambda_role,
-                environment={
-                    "FLIGHT_BOOKINGS_TABLE": flight_bookings_table.table_name,
-                    "DUFFEL_API_KEY": duffel_api_key,
-                },
             )
 
-            fn.add_permission(
-                "AgentCoreGatewayInvoke",
-                principal=iam.ServicePrincipal("bedrock-agentcore.amazonaws.com"),
-                action="lambda:InvokeFunction",
-                source_arn=self.gateway.attr_gateway_arn,
-            )
+            if tool_name == "book_flight":
+                fn.add_environment("FLIGHT_BOOKINGS_TABLE", flight_bookings_table.table_name)
+                flight_bookings_table.grant_write_data(fn)
+            elif tool_name == "search_flights":
+                fn.add_environment("DUFFEL_SECRET_NAME", duffel_secret.secret_name)
+                duffel_secret.grant_read(fn)
 
-            # The tool's JSON Schema keys (type/properties/required/description) match
-            # SchemaDefinitionProperty's fields, so the raw dict passes through.
-            agentcore.CfnGatewayTarget(
-                self,
+            self.gateway.add_lambda_target(
                 f"{tool_name}Target",
-                gateway_identifier=self.gateway.attr_gateway_identifier,
-                name=tool_name.replace("_", "-"),
-                credential_provider_configurations=[
-                    agentcore.CfnGatewayTarget.CredentialProviderConfigurationProperty(
-                        credential_provider_type="GATEWAY_IAM_ROLE"
+                gateway_target_name=tool_name.replace("_", "-"),
+                lambda_function=fn,
+                tool_schema=agentcore.ToolSchema.from_inline([
+                    agentcore.ToolDefinition(
+                        name=tool_name,
+                        description=schema["description"],
+                        input_schema=_schema(schema["inputSchema"]),
                     )
-                ],
-                target_configuration=agentcore.CfnGatewayTarget.TargetConfigurationProperty(
-                    mcp=agentcore.CfnGatewayTarget.McpTargetConfigurationProperty(
-                        lambda_=agentcore.CfnGatewayTarget.McpLambdaTargetConfigurationProperty(
-                            lambda_arn=fn.function_arn,
-                            tool_schema=agentcore.CfnGatewayTarget.ToolSchemaProperty(
-                                inline_payload=[
-                                    agentcore.CfnGatewayTarget.ToolDefinitionProperty(
-                                        name=schema["name"],
-                                        description=schema["description"],
-                                        input_schema=schema["inputSchema"],
-                                    )
-                                ]
-                            ),
-                        )
-                    )
-                ),
+                ]),
             )

@@ -5,12 +5,12 @@ Reproducible, one-command deployment of the whole system with AWS CDK.
 ## Prerequisites
 
 - AWS credentials configured (`aws configure`)
-- Python 3.11+, [`uv`](https://docs.astral.sh/uv/), Node.js 18+ (for the CDK CLI)
+- Python 3.13+, [`uv`](https://docs.astral.sh/uv/), Node.js 18+ (for the CDK CLI)
 - CDK v2 installed globally: `npm install -g aws-cdk`
 - CDK bootstrapped in your account/region: `cdk bootstrap`
 - CloudWatch Transaction Search enabled once per account — see [official guide](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el#observability-configure-builtin)
-- A free [Duffel sandbox token](https://app.duffel.com) — set as `DUFFEL_API_KEY`
-- Bedrock model access to `us.anthropic.claude-sonnet-4-5` (or override with a CDK context)
+- A free [Duffel sandbox token](https://app.duffel.com), stored in AWS Secrets Manager (step 3 below)
+- Permission in your account to invoke `global.anthropic.claude-sonnet-4-6` on Amazon Bedrock (or override with a CDK context)
 
 ## Deploy
 
@@ -18,14 +18,16 @@ Reproducible, one-command deployment of the whole system with AWS CDK.
 cd 04-agentcore-observability/cdk
 
 # 1. Install CDK deps
-uv venv --python 3.11 && source .venv/bin/activate
+uv venv --python 3.13 && source .venv/bin/activate
 uv pip install -r requirements.txt
 
-# 2. Build the agent deployment package (ARM64, Python 3.11)
+# 2. Build the agent deployment package (ARM64, Python 3.13)
 ./create_deployment_package.sh
 
-# 3. Export the Duffel sandbox key
-export DUFFEL_API_KEY=duffel_test_...
+# 3. Store the Duffel sandbox key in Secrets Manager (once per account/region)
+aws secretsmanager create-secret \
+  --name travel-agent/duffel-api-key \
+  --secret-string "duffel_test_..."
 
 # 4. Deploy
 cdk deploy TravelAgentObservabilityStack
@@ -34,7 +36,7 @@ cdk deploy TravelAgentObservabilityStack
 Deploy takes ~5–8 minutes. The stack outputs:
 
 - `AgentRuntimeArn` — invoke the agent with this ARN.
-- `GatewayUrl` — the MCP endpoint the runtime talks to.
+- `GatewayUrl` — the MCP endpoint the runtime talks to. It uses AWS IAM (SigV4) inbound auth, and only the runtime's role can call it.
 - `FlightBookingsTableName` — the DynamoDB table for confirmed bookings.
 
 ## Invoke
@@ -53,19 +55,22 @@ Then open **CloudWatch → GenAI Observability** in the AWS console to see trace
 
 ## Model override
 
-The default is `us.anthropic.claude-sonnet-4-5`. Override at deploy time:
+The default is `global.anthropic.claude-sonnet-4-6`. Override at deploy time:
 
 ```bash
-cdk deploy TravelAgentObservabilityStack -c bedrock_model_id=us.anthropic.claude-sonnet-4-5-20250929-v1:0
+cdk deploy TravelAgentObservabilityStack -c bedrock_model_id=us.anthropic.claude-sonnet-4-6
 ```
 
 ## Cleanup
 
 ```bash
 cdk destroy TravelAgentObservabilityStack
+aws secretsmanager delete-secret \
+  --secret-id travel-agent/duffel-api-key \
+  --force-delete-without-recovery
 ```
 
-Everything (Runtime, Gateway, Lambdas, IAM role, DynamoDB table) is `RemovalPolicy.DESTROY`, so `cdk destroy` leaves the account clean.
+Everything in the stack (Runtime, Gateway, Lambdas, IAM roles, DynamoDB table) is `RemovalPolicy.DESTROY`. The Duffel secret was created outside the stack, so the second command removes it.
 
 ## File structure
 
@@ -75,10 +80,10 @@ cdk/
 ├── cdk.json
 ├── stack.py                      # TravelAgentObservabilityStack (one stack)
 ├── requirements.txt              # CDK deps
-├── create_deployment_package.sh  # Builds agent_files/deployment_package.zip
+├── create_deployment_package.sh  # Builds agent_files/deployment_package/
 ├── agent_files/
 │   ├── travel_agent.py           # AgentCore Runtime entrypoint
-│   └── requirements.txt          # Runtime deps (strands-agents, mcp, ...)
+│   └── requirements.txt          # Runtime deps (strands-agents, mcp-proxy-for-aws, ...)
 ├── lambda_tools/
 │   ├── search_flights/lambda_function.py
 │   ├── get_weather/lambda_function.py
@@ -87,9 +92,8 @@ cdk/
 │   └── tools.json                # MCP tool schemas (shared source of truth)
 └── agentcore/
     ├── __init__.py
-    ├── agentcore_role.py         # IAM role construct
-    ├── agentcore_gateway.py      # Gateway + Lambdas + targets construct
-    └── agentcore_runtime.py      # Runtime construct
+    ├── agentcore_gateway.py      # Gateway (AWS_IAM auth) + per-tool Lambdas + targets
+    └── agentcore_runtime.py      # Runtime construct (role scoped to the model and gateway)
 ```
 
 ---

@@ -2,21 +2,22 @@
 
 Resources created:
   - DynamoDB table `FlightBookings` (RemovalPolicy.DESTROY)
-  - IAM role for AgentCore Runtime
-  - AgentCore Gateway (MCP) + 3 tool Lambdas + gateway targets
-  - AgentCore Runtime pointing at the agent zip in S3
+  - AgentCore Gateway (MCP, AWS_IAM inbound auth) + 3 tool Lambdas + gateway targets
+  - AgentCore Runtime (direct-code zip built from agent_files/deployment_package/)
+
+The Duffel API key is read from an existing Secrets Manager secret (see README).
 
 All resources use RemovalPolicy.DESTROY so `cdk destroy` leaves nothing behind.
 """
 
-import os
 import pathlib
 
 from aws_cdk import CfnOutput, RemovalPolicy, Stack
 from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_secretsmanager as secretsmanager
 from constructs import Construct
 
-from agentcore import AgentCoreGateway, AgentCoreRole, AgentCoreRuntime
+from agentcore import AgentCoreGateway, AgentCoreRuntime
 
 
 class TravelAgentObservabilityStack(Stack):
@@ -25,14 +26,7 @@ class TravelAgentObservabilityStack(Stack):
 
         gateway_name = "TravelAgentGateway"
         runtime_name = "TravelAgentRuntime"
-        agentcore_role_name = "TravelAgentAgentCoreRole"
-        model_id = self.node.try_get_context("bedrock_model_id") or "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
-
-        duffel_api_key = os.environ.get("DUFFEL_API_KEY")
-        if not duffel_api_key:
-            raise RuntimeError(
-                "DUFFEL_API_KEY environment variable is required for cdk deploy. "
-                "Get a free sandbox token at https://app.duffel.com and export it before deploying.")
+        model_id = self.node.try_get_context("bedrock_model_id") or "global.anthropic.claude-sonnet-4-6"
 
         # DynamoDB table used by book_flight.
         flight_bookings = dynamodb.Table(
@@ -45,43 +39,36 @@ class TravelAgentObservabilityStack(Stack):
             removal_policy=RemovalPolicy.DESTROY,
         )
 
-        # IAM execution role for the AgentCore Runtime.
-        agentcore_role = AgentCoreRole(
-            self,
-            "AgentCoreRole",
-            role_name=agentcore_role_name,
-            tool_lambda_name_prefix="travel-agent-",
-        )
+        duffel_secret = secretsmanager.Secret.from_secret_name_v2(
+            self, "DuffelApiKey", "travel-agent/duffel-api-key")
 
         # Gateway + 3 tool Lambdas + gateway targets.
         gateway = AgentCoreGateway(
             self,
             "TravelAgentGateway",
             gateway_name=gateway_name,
-            agentcore_role=agentcore_role.role,
             flight_bookings_table=flight_bookings,
-            duffel_api_key=duffel_api_key,
+            duffel_secret=duffel_secret,
             tool_lambda_name_prefix="travel-agent-",
         )
 
         # Runtime.
         here = pathlib.Path(__file__).resolve().parent
-        deployment_zip = str(here / "agent_files" / "deployment_package.zip")
-        if not pathlib.Path(deployment_zip).exists():
+        package_dir = here / "agent_files" / "deployment_package"
+        if not (package_dir / "travel_agent.py").exists():
             raise RuntimeError(
-                f"Deployment package not found at {deployment_zip}. "
+                f"Deployment package not found at {package_dir}. "
                 "Run `./create_deployment_package.sh` before `cdk deploy`.")
 
         runtime = AgentCoreRuntime(
             self,
             "TravelAgentRuntime",
             runtime_name=runtime_name,
-            agentcore_role=agentcore_role.role,
-            gateway_url=gateway.gateway.attr_gateway_url,
+            gateway=gateway.gateway,
             model_id=model_id,
-            deployment_zip_path=deployment_zip,
+            package_dir=str(package_dir),
         )
 
-        CfnOutput(self, "AgentRuntimeArn", value=runtime.runtime.attr_agent_runtime_arn)
-        CfnOutput(self, "GatewayUrl", value=gateway.gateway.attr_gateway_url)
+        CfnOutput(self, "AgentRuntimeArn", value=runtime.runtime.agent_runtime_arn)
+        CfnOutput(self, "GatewayUrl", value=gateway.gateway.gateway_url)
         CfnOutput(self, "FlightBookingsTableName", value=flight_bookings.table_name)
