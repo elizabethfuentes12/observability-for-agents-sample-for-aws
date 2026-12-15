@@ -1,32 +1,40 @@
 """search_flights Lambda tool — queries the Duffel sandbox API for one-way flight offers.
 
-Reads the Duffel API key from the DUFFEL_API_KEY environment variable (set by CDK from
-Secrets Manager or as a plain env var during deployment). Returns up to 5 offers sorted
-by price.
+Reads the Duffel API key from the Secrets Manager secret named in DUFFEL_SECRET_NAME
+(set by CDK). Returns up to 5 offers sorted by price.
 
 Event shape (AgentCore Gateway → Lambda):
     {"origin": "JFK", "destination": "MIA", "departure_date": "2026-08-01"}
 """
 
+import functools
 import json
 import os
 import urllib.error
 import urllib.parse
 import urllib.request
 
+import boto3
+from botocore.exceptions import ClientError
+
 DUFFEL_API_BASE_URL = "https://api.duffel.com"
 DUFFEL_API_VERSION = "v2"
 
 
-def _duffel_headers() -> dict:
-    api_key = os.environ.get("DUFFEL_API_KEY")
-    if not api_key:
+@functools.lru_cache(maxsize=1)
+def _duffel_api_key() -> str:
+    secret_name = os.environ["DUFFEL_SECRET_NAME"]
+    try:
+        return boto3.client("secretsmanager").get_secret_value(SecretId=secret_name)["SecretString"]
+    except ClientError as e:
         raise RuntimeError(
-            "DUFFEL_API_KEY is not set. Create a free sandbox token at https://app.duffel.com "
-            "(More -> Developers -> Access tokens) and set it as an environment variable on the Lambda."
-        )
+            f"Could not read secret {secret_name}: create it as in cdk/README.md, Deploy step 3"
+        ) from e
+
+
+def _duffel_headers() -> dict:
     return {
-        "Authorization": f"Bearer {api_key}",
+        "Authorization": f"Bearer {_duffel_api_key()}",
         "Duffel-Version": DUFFEL_API_VERSION,
         "Accept": "application/json",
         "Content-Type": "application/json",

@@ -6,6 +6,7 @@ video-assets/*
 cdk.out/
 .bedrock_agentcore.yaml
 deployment_package.zip
+deployment_package/
 __pycache__/
 *.pyc
 .DS_Store

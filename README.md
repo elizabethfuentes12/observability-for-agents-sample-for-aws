@@ -1,6 +1,6 @@
 # Observability for AI Agents: Making the Invisible Visible
 
-[![License](https://img.shields.io/badge/License-MIT--0-blue.svg?style=for-the-badge)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.10+-green.svg?style=for-the-badge&logo=python)](https://python.org) [![Strands](https://img.shields.io/badge/Strands_Agents-1.47.0-blue.svg?style=for-the-badge)](https://strandsagents.com/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) [![Amazon Bedrock AgentCore](https://img.shields.io/badge/Amazon_Bedrock-AgentCore-FF9900.svg?style=for-the-badge)](https://aws.amazon.com/bedrock/agentcore/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el)
+[![License](https://img.shields.io/badge/License-MIT--0-blue.svg?style=for-the-badge)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.11+-green.svg?style=for-the-badge&logo=python)](https://python.org) [![Strands](https://img.shields.io/badge/Strands_Agents-1.47.0-blue.svg?style=for-the-badge)](https://strandsagents.com/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) [![Amazon Bedrock AgentCore](https://img.shields.io/badge/Amazon_Bedrock-AgentCore-FF9900.svg?style=for-the-badge)](https://aws.amazon.com/bedrock/agentcore/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el)
 
 **An AI agent's reasoning steps, tool-call cascades, and per-cycle token cost are invisible by default — until you instrument them.** This repo is four progressive demos, each keyed to a specific section of the [Strands Agents observability documentation](https://strandsagents.com/docs/user-guide/observability-evaluation/observability/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el), that make a travel-booking agent's *normal* behavior visible: no injected failures, no chaos effects — just a real agent doing its job, seen through increasingly capable lenses.
 
@@ -38,7 +38,7 @@ Every demo instruments the **same travel agent** (real Duffel sandbox flight sea
 
 ## Prerequisites
 
-- Python 3.10+
+- Python 3.11+ (3.13+ for the demo 04 CDK path)
 - [uv](https://docs.astral.sh/uv/) package manager
 - An `OPENAI_API_KEY` (default), **or** AWS credentials with Amazon Bedrock access
 - A free [Duffel sandbox](https://app.duffel.com) token (More → Developers → Access tokens)
