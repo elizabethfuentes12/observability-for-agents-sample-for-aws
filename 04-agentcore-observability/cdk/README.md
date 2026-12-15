@@ -55,7 +55,7 @@ Then open **CloudWatch → GenAI Observability** in the AWS console to see trace
 
 ## Model override
 
-The default is `global.anthropic.claude-sonnet-4-6`. Override at deploy time:
+The default is `global.anthropic.claude-sonnet-4-6`. Override at deploy time with a foundation model id (`anthropic.claude-sonnet-4-6`) or a system inference profile id (`us.`, `eu.`, `global.` …). ARNs and application inference profiles are not supported; the IAM policy would not match them.
 
 ```bash
 cdk deploy TravelAgentObservabilityStack -c bedrock_model_id=us.anthropic.claude-sonnet-4-6

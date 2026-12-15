@@ -4,8 +4,7 @@ Loads the AgentCore Gateway URL from an env var, connects via MCP streamable-HTT
 with SigV4 (the gateway uses AWS_IAM inbound auth), wraps
 the agent with Strands, and exposes an /invocations endpoint through BedrockAgentCoreApp.
 
-Observability is automatic when running inside AgentCore Runtime — no explicit
-StrandsTelemetry setup is needed; the runtime instruments the process for you.
+Tracing comes from ADOT: the runtime entrypoint is `opentelemetry-instrument travel_agent.py`.
 """
 
 import os

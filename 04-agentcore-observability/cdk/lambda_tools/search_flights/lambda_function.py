@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 
 import boto3
+from botocore.exceptions import ClientError
 
 DUFFEL_API_BASE_URL = "https://api.duffel.com"
 DUFFEL_API_VERSION = "v2"
@@ -22,8 +23,13 @@ DUFFEL_API_VERSION = "v2"
 
 @functools.lru_cache(maxsize=1)
 def _duffel_api_key() -> str:
-    return boto3.client("secretsmanager").get_secret_value(
-        SecretId=os.environ["DUFFEL_SECRET_NAME"])["SecretString"]
+    secret_name = os.environ["DUFFEL_SECRET_NAME"]
+    try:
+        return boto3.client("secretsmanager").get_secret_value(SecretId=secret_name)["SecretString"]
+    except ClientError as e:
+        raise RuntimeError(
+            f"Could not read secret {secret_name}: create it as in cdk/README.md, Deploy step 3"
+        ) from e
 
 
 def _duffel_headers() -> dict:

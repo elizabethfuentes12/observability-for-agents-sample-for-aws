@@ -31,8 +31,9 @@ class AgentCoreRuntime(Construct):
             agent_runtime_artifact=agentcore.AgentRuntimeArtifact.from_code_asset(
                 path=package_dir,
                 runtime=agentcore.AgentCoreRuntime.PYTHON_3_13,
-                entrypoint=["travel_agent.py"],
+                entrypoint=["opentelemetry-instrument", "travel_agent.py"],
             ),
+            tracing_enabled=True,
             environment_variables={
                 "AGENTCORE_GATEWAY_URL": gateway.gateway_url,
                 "BEDROCK_MODEL_ID": model_id,
@@ -45,12 +46,12 @@ class AgentCoreRuntime(Construct):
         prefix, _, base_model = model_id.partition(".")
         if prefix in _INFERENCE_PROFILE_PREFIXES:
             model_resources = [
-                f"arn:aws:bedrock:{stack.region}:{stack.account}:inference-profile/{model_id}",
-                f"arn:aws:bedrock:*::foundation-model/{base_model}",
-                f"arn:aws:bedrock:::foundation-model/{base_model}",
+                f"arn:{stack.partition}:bedrock:{stack.region}:{stack.account}:inference-profile/{model_id}",
+                f"arn:{stack.partition}:bedrock:*::foundation-model/{base_model}",
+                f"arn:{stack.partition}:bedrock:::foundation-model/{base_model}",
             ]
         else:
-            model_resources = [f"arn:aws:bedrock:{stack.region}::foundation-model/{model_id}"]
+            model_resources = [f"arn:{stack.partition}:bedrock:{stack.region}::foundation-model/{model_id}"]
 
         self.runtime.add_to_role_policy(iam.PolicyStatement(
             actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
