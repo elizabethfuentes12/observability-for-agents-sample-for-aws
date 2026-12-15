@@ -9,8 +9,9 @@ Step-by-step deployment using boto3 directly, so you can see every AWS API call 
 - AWS credentials configured (`aws configure`)
 - Python 3.11+, [`uv`](https://docs.astral.sh/uv/) — no local Docker needed; the container image is built remotely by AWS CodeBuild
 - CloudWatch Transaction Search enabled once per account — see [official guide](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el#observability-configure-builtin)
-- Bedrock model access to `us.anthropic.claude-sonnet-4-5` (or override via `BEDROCK_MODEL_ID`)
+- Bedrock model access to `us.anthropic.claude-sonnet-4-5-20250929-v1:0` (or override via `BEDROCK_MODEL_ID`)
 - A free [Duffel sandbox token](https://app.duffel.com)
+- Resource names are fixed (`FlightBookings`, `TravelAgentRuntime`) and shared with the [CDK path](../cdk/): do not deploy both in the same account and region
 
 ## Deploy
 

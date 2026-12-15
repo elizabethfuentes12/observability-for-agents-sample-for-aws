@@ -93,10 +93,10 @@ After deploying and invoking the agent, open the [CloudWatch GenAI Observability
 Before deploying either version:
 
 - **AWS account** with credentials configured (`aws configure`).
-- **Model access** to `us.anthropic.claude-sonnet-4-5` (or your preferred Bedrock model) enabled in the [Bedrock console](https://console.aws.amazon.com/bedrock/home?#/modelaccess).
+- **Model access** enabled in the [Bedrock console](https://console.aws.amazon.com/bedrock/home?#/modelaccess): `global.anthropic.claude-sonnet-4-6` for CDK, `us.anthropic.claude-sonnet-4-5` for boto3 (or your preferred Bedrock model).
 - **CloudWatch Transaction Search enabled** — first-time users of AgentCore Observability must enable this once per account. Follow the [official guide](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el#observability-configure-builtin).
-- **Python 3.11+** and [`uv`](https://docs.astral.sh/uv/) installed locally.
-- A **Duffel sandbox token** for `search_flights` (free at [app.duffel.com](https://app.duffel.com) → More → Developers → Access tokens). Set it as `DUFFEL_API_KEY` in the deploy environment; it's passed through to wherever `search_flights` runs (the Runtime for boto3, the Lambda for CDK).
+- **Python 3.13+** for CDK (3.11+ for boto3) and [`uv`](https://docs.astral.sh/uv/) installed locally.
+- A **Duffel sandbox token** for `search_flights` (free at [app.duffel.com](https://app.duffel.com) → More → Developers → Access tokens). With boto3, set it as `DUFFEL_API_KEY` in `.env`; it's passed to the Runtime. With CDK, store it in AWS Secrets Manager as `travel-agent/duffel-api-key`; only the `search_flights` Lambda role can read it (see [`cdk/README.md`](./cdk/README.md)).
 
 ---
 
@@ -108,10 +108,12 @@ Both paths give you the same agent and the same observability in CloudWatch; the
 |---|---|---|
 | Tool hosting | Lambdas behind an AgentCore Gateway | Inside the Runtime |
 | Deploy time | ~5–8 min | ~10–12 min (prints each step) |
-| Command | `cdk deploy` | `uv run python deploy_agentcore.py` |
+| Command | `cdk deploy TravelAgentObservabilityStack` | `uv run python deploy_agentcore.py` |
 | Rollback | `cdk destroy` | `uv run python cleanup.py` |
 | Best for | Reproducible deploy + Gateway hop in traces | Understanding each API call |
 | Prerequisites | CDK v2 installed | boto3 + starter toolkit |
+
+Both paths use the same fixed resource names (`FlightBookings` table, `TravelAgentRuntime`), so **do not deploy both in the same account and region**. Run one path's cleanup before deploying the other.
 
 ---
 
@@ -137,7 +139,7 @@ Then open the CloudWatch GenAI Observability dashboard and find your session und
 
 Deleting the deployed resources completely:
 
-- **CDK**: `cd cdk && cdk destroy` — removes the Runtime, Gateway, Lambda functions, IAM roles, and the DynamoDB `FlightBookings` table (all `RemovalPolicy.DESTROY`).
+- **CDK**: `cd cdk && cdk destroy TravelAgentObservabilityStack` — removes the Runtime, Gateway, Lambda functions, IAM roles, and the DynamoDB `FlightBookings` table (all `RemovalPolicy.DESTROY`). The Duffel secret was created outside the stack; delete it as described in [`cdk/README.md`](./cdk/README.md#cleanup).
 - **boto3**: `cd boto3 && uv run python cleanup.py` — removes the Runtime, its IAM execution role, the DynamoDB `FlightBookings` table, and the ECR repo + CodeBuild project the starter toolkit created (no Gateway or Lambdas exist in this path).
 
 ---
@@ -151,10 +153,10 @@ No. Both give you the same agent and the same CloudWatch observability; they dif
 The most common cause is CloudWatch Transaction Search not being enabled. It's a one-time, per-account setup — follow the [official guide](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el#observability-configure-builtin) and invoke the agent again.
 
 **Does cleanup really remove everything?**
-Yes. `cdk destroy` deletes the Runtime, Gateway, Lambdas, IAM roles, and the DynamoDB table. `boto3/cleanup.py` deletes the Runtime, its IAM role, the DynamoDB table, and the ECR repo + CodeBuild project the starter toolkit created (this path has no Gateway or Lambdas). No orphaned resources either way.
+Yes. `cdk destroy` deletes the Runtime, Gateway, Lambdas, IAM roles, and the DynamoDB table (the Duffel secret is created by you and deleted with one CLI command). `boto3/cleanup.py` deletes the Runtime, its IAM role, the DynamoDB table, and the ECR repo + CodeBuild project the starter toolkit created (this path has no Gateway or Lambdas). No orphaned resources either way.
 
 **Can I use a different Bedrock model?**
-Yes. The default is `us.anthropic.claude-sonnet-4-5`; both paths let you override the model ID (CDK context / environment variable). Make sure the model is enabled in your account's Bedrock model access first.
+Yes. The CDK default is `global.anthropic.claude-sonnet-4-6` and the boto3 default is `us.anthropic.claude-sonnet-4-5-20250929-v1:0`; both paths let you override the model ID (CDK context `bedrock_model_id` / `BEDROCK_MODEL_ID` environment variable). Make sure the model is enabled in your account's Bedrock model access first.
 
 ---
 

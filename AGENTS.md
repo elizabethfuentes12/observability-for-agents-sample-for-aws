@@ -56,3 +56,5 @@ Runtime: `strands-agents[otel]==1.69.0`, `bedrock-agentcore==1.30.0`, `mcp==2.3.
 - Review fix: gateway targets now depend on the gateway role policy (first deploy failed without it).
   Tested end to end: unsigned MCP call → 401, SigV4-signed `tools/list` and `tools/call` → 200,
   runtime invoke reaches the Gateway tools.
+- READMEs aligned with the code: CDK path uses Python 3.13, `global.anthropic.claude-sonnet-4-6`, Duffel key in
+  Secrets Manager, and the shared-names warning appears in the demo 04 and boto3 READMEs (boto3 path stays on Python 3.11).

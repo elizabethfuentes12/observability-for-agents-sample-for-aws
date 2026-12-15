@@ -38,7 +38,7 @@ Resource names are fixed (`FlightBookings` table, `TravelAgentRuntime`, `TravelA
 Deploy takes ~5–8 minutes. The stack outputs:
 
 - `AgentRuntimeArn` — invoke the agent with this ARN.
-- `GatewayUrl` — the MCP endpoint the runtime talks to. It uses AWS IAM (SigV4, service `bedrock-agentcore`) inbound auth: unsigned calls get 401. The stack grants `bedrock-agentcore:InvokeGateway` on this gateway only to the runtime's role; other principals in the account need that permission in their own policies.
+- `GatewayUrl` — the MCP endpoint the runtime talks to. It uses AWS IAM (SigV4, service `bedrock-agentcore`) inbound auth: unsigned calls get 401. The stack grants `bedrock-agentcore:InvokeGateway` on this gateway only to the runtime's role (each tool Lambda also has its own role; only `search_flights` can read the Duffel secret); other principals in the account need that permission in their own policies.
 - `FlightBookingsTableName` — the DynamoDB table for confirmed bookings.
 
 ## Invoke
