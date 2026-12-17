@@ -81,6 +81,8 @@ Deletes runtime → AgentCore execution IAM role → code bucket → Duffel cred
 
 If you deployed with an older version of this folder (starter toolkit), also delete the ECR repository `bedrock-agentcore-travelagentruntime` and the CodeBuild project `bedrock-agentcore-travelagentruntime-builder` it created.
 
+If you previously deployed the container version of `TravelAgentRuntime`, run `uv run python cleanup.py` before `deploy_agentcore.py`. `deploy_agentcore.py` updates an existing runtime in place and does not switch it from a container image to a direct-code zip, so the old runtime must be deleted first.
+
 ## Idempotency
 
 `deploy_agentcore.py` is safe to re-run. Each step checks whether the resource already exists and reuses it. If the runtime already exists, it is updated with the new code package (and the Duffel key is updated in AgentCore Identity).
