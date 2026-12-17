@@ -2,8 +2,8 @@
 
 Runtime-only architecture (matches deploy_agentcore.py): there is no Gateway and there
 are no tool Lambdas — the three tools live inside the agent. Cleanup therefore removes:
-the AgentCore Runtime, the execution IAM role, the DynamoDB table, and the ECR repo +
-CodeBuild project the starter toolkit created, plus local state files.
+the AgentCore Runtime, the execution IAM role, the code bucket, the Duffel API-key
+credential provider, and the DynamoDB table.
 
 Idempotent: silently skips resources that are already gone.
 """
@@ -11,7 +11,6 @@ Idempotent: silently skips resources that are already gone.
 from __future__ import annotations
 
 import os
-import pathlib
 
 import boto3
 from botocore.exceptions import ClientError
@@ -24,38 +23,26 @@ REGION = os.environ.get("AWS_REGION", "us-east-1")
 FLIGHT_BOOKINGS_TABLE = "FlightBookings"
 AGENTCORE_ROLE_NAME = "travel-agent-agentcore-execution-role"
 RUNTIME_NAME = "TravelAgentRuntime"
-
-HERE = pathlib.Path(__file__).resolve().parent
+DUFFEL_PROVIDER_NAME = "travel-agent-duffel"
 
 session = boto3.session.Session(region_name=REGION)
 account_id = session.client("sts").get_caller_identity()["Account"]
+CODE_BUCKET = f"travel-agent-code-{account_id}-{REGION}"
 
 iam = session.client("iam")
 dynamodb = session.client("dynamodb")
+s3 = session.resource("s3")
 agentcore_ctrl = session.client("bedrock-agentcore-control")
-ecr = session.client("ecr")
-codebuild = session.client("codebuild")
-
-
-def _swallow_missing(fn, code="ResourceNotFoundException"):
-    try:
-        return fn()
-    except ClientError as e:
-        if e.response["Error"]["Code"] in (code, "NoSuchEntity", "404"):
-            return None
-        raise
-
 
 print(f"→ Cleaning up in {REGION} for account {account_id}")
 
-# 1. Delete AgentCore Runtime(s) by name
-runtimes = agentcore_ctrl.list_agent_runtimes().get("items", [])
-for rt in runtimes:
-    if rt.get("agentRuntimeName") == RUNTIME_NAME or rt.get("name") == RUNTIME_NAME:
-        rid = rt.get("agentRuntimeId") or rt.get("id")
-        _swallow_missing(lambda: agentcore_ctrl.delete_agent_runtime(agentRuntimeId=rid))
-        print(f"  ✓ Deleted runtime {RUNTIME_NAME}")
-        break
+# 1. Delete AgentCore Runtime by name
+paginator = agentcore_ctrl.get_paginator("list_agent_runtimes")
+runtime = next((r for page in paginator.paginate() for r in page["agentRuntimes"]
+                if r["agentRuntimeName"] == RUNTIME_NAME), None)
+if runtime:
+    agentcore_ctrl.delete_agent_runtime(agentRuntimeId=runtime["agentRuntimeId"])
+    print(f"  ✓ Deleted runtime {RUNTIME_NAME}")
 else:
     print(f"  · No runtime named {RUNTIME_NAME}")
 
@@ -73,7 +60,29 @@ except ClientError as e:
     else:
         raise
 
-# 3. Delete DynamoDB table
+# 3. Delete the code bucket (objects first)
+try:
+    bucket = s3.Bucket(CODE_BUCKET)
+    bucket.objects.all().delete()
+    bucket.delete()
+    print(f"  ✓ Deleted bucket {CODE_BUCKET}")
+except ClientError as e:
+    if e.response["Error"]["Code"] == "NoSuchBucket":
+        print(f"  · No bucket {CODE_BUCKET}")
+    else:
+        raise
+
+# 4. Delete the Duffel API-key credential provider (and its managed secret)
+try:
+    agentcore_ctrl.delete_api_key_credential_provider(name=DUFFEL_PROVIDER_NAME)
+    print(f"  ✓ Deleted credential provider {DUFFEL_PROVIDER_NAME}")
+except ClientError as e:
+    if e.response["Error"]["Code"] == "ResourceNotFoundException":
+        print(f"  · No credential provider {DUFFEL_PROVIDER_NAME}")
+    else:
+        raise
+
+# 5. Delete DynamoDB table
 try:
     dynamodb.delete_table(TableName=FLIGHT_BOOKINGS_TABLE)
     print(f"  ✓ Deleted table {FLIGHT_BOOKINGS_TABLE}")
@@ -82,29 +91,5 @@ except ClientError as e:
         print(f"  · No table {FLIGHT_BOOKINGS_TABLE}")
     else:
         raise
-
-# 4. Delete ECR repo + CodeBuild project the starter toolkit created
-ecr_repo = f"bedrock-agentcore-{RUNTIME_NAME.lower()}"
-try:
-    ecr.delete_repository(repositoryName=ecr_repo, force=True)
-    print(f"  ✓ Deleted ECR repo {ecr_repo}")
-except ClientError as e:
-    if e.response["Error"]["Code"] != "RepositoryNotFoundException":
-        raise
-    print(f"  · No ECR repo {ecr_repo}")
-
-codebuild_project = f"bedrock-agentcore-{RUNTIME_NAME.lower()}-builder"
-try:
-    codebuild.delete_project(name=codebuild_project)
-    print(f"  ✓ Deleted CodeBuild project {codebuild_project}")
-except ClientError as e:
-    if e.response["Error"]["Code"] != "ResourceNotFoundException":
-        raise
-    print(f"  · No CodeBuild project {codebuild_project}")
-
-# 5. Delete local .bedrock_agentcore*.yaml state files
-for f in HERE.glob(".bedrock_agentcore*.yaml"):
-    f.unlink()
-    print(f"  ✓ Removed local file {f.name}")
 
 print("Cleanup complete.")

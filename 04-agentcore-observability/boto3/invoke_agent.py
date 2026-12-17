@@ -72,6 +72,7 @@ def main() -> None:
         response = rt.invoke_agent_runtime(
             agentRuntimeArn=arn,
             runtimeSessionId=session_id,
+            runtimeUserId="demo-user",  # lets the boto3 runtime fetch the Duffel key from AgentCore Identity
             payload=json.dumps({"prompt": prompt}).encode("utf-8"),
         )
         body = response["response"].read().decode("utf-8")

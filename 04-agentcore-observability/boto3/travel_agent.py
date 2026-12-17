@@ -3,6 +3,7 @@
 Runtime-only architecture: the three tools live inside the agent (same pattern as
 demos 01-03), no Gateway. `search_flights` calls the Duffel sandbox, `get_weather`
 calls Open-Meteo, and `book_flight` writes to the FlightBookings DynamoDB table.
+The Duffel key comes from an AgentCore Identity API-key credential provider at call time.
 
 The AgentCore entrypoint contract: import BedrockAgentCoreApp, create the app, and
 decorate the request handler with @app.entrypoint.
@@ -16,14 +17,16 @@ import boto3
 import requests
 import urllib.parse
 
+from bedrock_agentcore.identity.auth import requires_api_key
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
 from strands import Agent, tool
 from strands.models import BedrockModel
 
 app = BedrockAgentCoreApp()
 
-MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "us.anthropic.claude-sonnet-4-5-20250929-v1:0")
+MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "global.anthropic.claude-sonnet-4-6")
 FLIGHT_BOOKINGS_TABLE = os.environ.get("FLIGHT_BOOKINGS_TABLE", "FlightBookings")
+DUFFEL_CREDENTIAL_PROVIDER = os.environ.get("DUFFEL_CREDENTIAL_PROVIDER", "travel-agent-duffel")
 
 DUFFEL_API_BASE_URL = "https://api.duffel.com"
 DUFFEL_API_VERSION = "v2"
@@ -38,10 +41,8 @@ _bookings_table = _dynamodb.Table(FLIGHT_BOOKINGS_TABLE)
 _SEEN_OFFERS: dict[str, dict] = {}
 
 
-def _duffel_headers() -> dict:
-    api_key = os.environ.get("DUFFEL_API_KEY")
-    if not api_key:
-        raise RuntimeError("DUFFEL_API_KEY is not set on the runtime environment.")
+@requires_api_key(provider_name=DUFFEL_CREDENTIAL_PROVIDER)
+def _duffel_headers(*, api_key: str) -> dict:
     return {
         "Authorization": f"Bearer {api_key}",
         "Duffel-Version": DUFFEL_API_VERSION,
