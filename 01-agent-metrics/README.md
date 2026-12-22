@@ -120,7 +120,7 @@ Logs are timestamped text records of what happened ("tool X was called"). Metric
 No. It's part of `strands-agents` itself — no `[otel]` extra, no exporter, no collector. Traces with OpenTelemetry export are a separate, later step (see the next demo).
 
 **Does this only work with Strands or OpenAI?**
-No. Reasoning steps, tool-call cascades, and per-invocation cost are general agent concepts. This demo uses Strands Agents and defaults to OpenAI `gpt-4o-mini`; switch to Amazon Bedrock by editing the model block at the top of `test_agent_metrics.py`.
+No. Reasoning steps, tool-call cascades, and per-invocation cost are general agent concepts. This demo uses Strands Agents and defaults to OpenAI `gpt-6-luna`; switch to Amazon Bedrock by editing the model block at the top of `test_agent_metrics.py`.
 
 ---
 

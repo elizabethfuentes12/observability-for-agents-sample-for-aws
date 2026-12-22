@@ -4,7 +4,7 @@
 
 **An AI agent's reasoning steps, tool-call cascades, and per-cycle token cost are invisible by default — until you instrument them.** This repo is four progressive demos, each keyed to a specific section of the [Strands Agents observability documentation](https://strandsagents.com/docs/user-guide/observability-evaluation/observability/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el), that make a travel-booking agent's *normal* behavior visible: no injected failures, no chaos effects — just a real agent doing its job, seen through increasingly capable lenses.
 
-> Strands is model-agnostic: its providers are interchangeable, so the same code runs on Amazon Bedrock, Anthropic, OpenAI, or a local model via Ollama. These demos default to **OpenAI `gpt-4o-mini`** because it needs only an API key to try. The same observability patterns carry over to other agent frameworks.
+> Strands is model-agnostic: its providers are interchangeable, so the same code runs on Amazon Bedrock, Anthropic, OpenAI, or a local model via Ollama. These demos default to **OpenAI `gpt-6-luna`** because it needs only an API key to try. The same observability patterns carry over to other agent frameworks.
 
 This sample works with [Amazon Bedrock AgentCore](https://aws.amazon.com/bedrock/agentcore/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) and [Amazon CloudWatch](https://aws.amazon.com/cloudwatch/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el). Code in this repository is provided "as is", and is not officially supported by Amazon.
 
@@ -68,7 +68,7 @@ Each demo folder is self-contained with its own `requirements.txt`, `.env.exampl
 | Technology | Purpose |
 |------------|---------|
 | [**Strands Agents**](https://strandsagents.com/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) | The agent harness: agent loop, tools, hooks, native metrics and OpenTelemetry tracing |
-| [**OpenAI**](https://platform.openai.com/) | Default model `gpt-4o-mini`, so the demos need only an API key to try |
+| [**OpenAI**](https://platform.openai.com/) | Default model `gpt-6-luna`, so the demos need only an API key to try |
 | [**Amazon Bedrock**](https://aws.amazon.com/bedrock/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) | The Strands default provider; switch by editing the model block in each demo |
 | [**Amazon Bedrock AgentCore**](https://aws.amazon.com/bedrock/agentcore/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) | Production runtime with automatic OpenTelemetry instrumentation (demo 04) |
 | [**Duffel**](https://duffel.com) | Real sandbox flight fares the travel agent searches and books against |
