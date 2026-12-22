@@ -236,7 +236,7 @@
 
 **Canva AI prompt**:
 > [PASTE STYLE BLOCK]
-> Two side-by-side "zoomed span" callout cards on a white 16:9 frame. LEFT card: title "chat span", model icon (AWS blue), and a list of key-value attributes below: "gen_ai.request.model: gpt-4o-mini", "gen_ai.usage.input_tokens: ...", "gen_ai.usage.output_tokens: ...", "gen_ai.usage.total_tokens: ...", "prompt: ...", "completion: ...". RIGHT card: title "execute_tool span", tool icon (green), attributes: "gen_ai.tool.name: book_flight", "gen_ai.tool.call.id: ...", "input args: {...}", "tool result: {...}", "gen_ai.tool.status: success". Attributes rendered in monospace font, one per line, key in bold, value in secondary grey. Between the two cards, a small callout: "Every step, fully instrumented."
+> Two side-by-side "zoomed span" callout cards on a white 16:9 frame. LEFT card: title "chat span", model icon (AWS blue), and a list of key-value attributes below: "gen_ai.request.model: gpt-6-luna", "gen_ai.usage.input_tokens: ...", "gen_ai.usage.output_tokens: ...", "gen_ai.usage.total_tokens: ...", "prompt: ...", "completion: ...". RIGHT card: title "execute_tool span", tool icon (green), attributes: "gen_ai.tool.name: book_flight", "gen_ai.tool.call.id: ...", "input args: {...}", "tool result: {...}", "gen_ai.tool.status: success". Attributes rendered in monospace font, one per line, key in bold, value in secondary grey. Between the two cards, a small callout: "Every step, fully instrumented."
 
 **Animation notes**:
 - Left card fades in on 5:10 with its attributes appearing one by one, quickly.

@@ -35,7 +35,7 @@ Strands Agent (gen_ai.usage.total_tokens, gen_ai.user.message, gen_ai.choice, ..
 
 This demo runs the same travel agent from demo 01 (search a flight, check weather, book it) with tracing on, and walks the printed tree back to the `search_flights` → `get_weather` → `book_flight` calls it represents.
 
-### What you'll see (real span names from an OpenAI `gpt-4o-mini` run)
+### What you'll see (real span names, recorded from an earlier OpenAI `gpt-4o-mini` run)
 
 Each span prints as JSON when it closes. The four documented levels appear exactly as named in the SDK's own span-naming code:
 
@@ -48,7 +48,7 @@ invoke_agent Strands Agents      # the whole run (top-level span)
     execute_tool book_flight
 ```
 
-The `invoke_agent` span's attributes carry the totals (`gen_ai.usage.total_tokens: 2725`, `gen_ai.request.model: "gpt-4o-mini"`); each `execute_tool` span carries that one call's `gen_ai.tool.name` and result. This is real output, not a mocked example — run the script yourself to see the full JSON.
+The `invoke_agent` span's attributes carry the totals (`gen_ai.usage.total_tokens: 2725`, `gen_ai.request.model: "gpt-4o-mini"` in the recorded run; a new run shows `gpt-6-luna`); each `execute_tool` span carries that one call's `gen_ai.tool.name` and result. This is real output, not a mocked example — run the script yourself to see the full JSON.
 
 ---
 

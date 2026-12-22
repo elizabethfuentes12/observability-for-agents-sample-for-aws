@@ -25,7 +25,7 @@ The [traces guide](https://strandsagents.com/docs/user-guide/observability-evalu
 
 This demo runs the travel agent from demos 01–02 with a `TagVipBookings` hook: when `book_flight`'s amount crosses `VIP_THRESHOLD` (set low, $50, so the Duffel sandbox fares actually cross it), the hook tags that exact call's `execute_tool book_flight` span with `business.vip_booking=true` and `business.booking_amount_usd=<amount>`. The trace then answers a question no SDK attribute can: not "did the tool succeed" but "was this booking one the business cares about."
 
-### What you'll see (real span attributes from an OpenAI `gpt-4o-mini` run)
+### What you'll see (real span attributes, recorded from an earlier OpenAI `gpt-4o-mini` run)
 
 ```json
 {

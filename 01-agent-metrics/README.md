@@ -21,7 +21,7 @@ This demo books one real flight (Duffel sandbox), checks the weather (Open-Meteo
 | **Traditional logging** (`logging.getLogger("strands")`) | Lines like `tool_use=<...> \| streaming` — useful for "did this run", not for "how much did it cost" | Already in the SDK; just set a log level |
 | **`result.metrics.get_summary()`** (`EventLoopMetrics`) | Token usage, cycle count, per-tool call counts/timings, a nested trace tree | Already in the SDK; **zero extra install, zero extra config** |
 
-### What you'll see (real output from an OpenAI `gpt-4o-mini` run)
+### What you'll see (real output, recorded from an earlier OpenAI `gpt-4o-mini` run)
 
 ```
 LENS 1 — traditional logging
@@ -120,7 +120,7 @@ Logs are timestamped text records of what happened ("tool X was called"). Metric
 No. It's part of `strands-agents` itself — no `[otel]` extra, no exporter, no collector. Traces with OpenTelemetry export are a separate, later step (see the next demo).
 
 **Does this only work with Strands or OpenAI?**
-No. Reasoning steps, tool-call cascades, and per-invocation cost are general agent concepts. This demo uses Strands Agents and defaults to OpenAI `gpt-4o-mini`; switch to Amazon Bedrock by editing the model block at the top of `test_agent_metrics.py`.
+No. Reasoning steps, tool-call cascades, and per-invocation cost are general agent concepts. This demo uses Strands Agents and defaults to OpenAI `gpt-6-luna`; switch to Amazon Bedrock by editing the model block at the top of `test_agent_metrics.py`.
 
 ---
 
