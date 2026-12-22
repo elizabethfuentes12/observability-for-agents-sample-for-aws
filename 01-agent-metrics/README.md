@@ -21,7 +21,7 @@ This demo books one real flight (Duffel sandbox), checks the weather (Open-Meteo
 | **Traditional logging** (`logging.getLogger("strands")`) | Lines like `tool_use=<...> \| streaming` — useful for "did this run", not for "how much did it cost" | Already in the SDK; just set a log level |
 | **`result.metrics.get_summary()`** (`EventLoopMetrics`) | Token usage, cycle count, per-tool call counts/timings, a nested trace tree | Already in the SDK; **zero extra install, zero extra config** |
 
-### What you'll see (real output from an OpenAI `gpt-4o-mini` run)
+### What you'll see (real output, recorded from an earlier OpenAI `gpt-4o-mini` run)
 
 ```
 LENS 1 — traditional logging
