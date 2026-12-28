@@ -6,10 +6,12 @@ Stack: Python 3.13, strands-agents[otel] 1.69, bedrock-agentcore 1.30, aws-cdk-l
 
 ## Commands
 
-Demos 01-03 (local, need a model key and Duffel key in `.env`, see each `.env.example`):
+Demos 01-03 (local; `cp .env.example .env` and fill the keys first):
 
 ```bash
-cd 01-agent-metrics && uv pip install -r requirements.txt && uv run python test_agent_metrics.py
+cd 01-agent-metrics
+uv venv && source .venv/bin/activate && uv pip install -r requirements.txt
+uv run python test_agent_metrics.py
 ```
 
 Demo 04, CDK path (the check is `cdk synth`; there are no tests or linters):
