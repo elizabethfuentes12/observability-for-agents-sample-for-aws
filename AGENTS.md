@@ -1,60 +1,50 @@
 # AGENTS.md
 
-Four progressive demos that make a Strands travel agent's behavior visible: SDK metrics (01),
-OpenTelemetry traces (02), custom trace attributes (03), and AgentCore Runtime + CloudWatch
-GenAI Observability (04).
+Four progressive Strands travel-agent observability demos: SDK metrics (01), OpenTelemetry traces (02),
+custom trace attributes (03), AgentCore Runtime + CloudWatch GenAI Observability (04).
+Stack: Python 3.13, strands-agents[otel] 1.69, bedrock-agentcore 1.30, aws-cdk-lib 2.279, `uv`, CDK CLI v2.
 
-## Structure
+## Commands
 
-| Path | What it is |
-|---|---|
-| `01-agent-metrics/`, `02-opentelemetry-traces/`, `03-custom-trace-attributes/` | Local demos: `test_*.py` + notebook, `travel_tools.py`, `requirements.txt` |
-| `04-agentcore-observability/boto3/` | Demo 04 deployed with boto3 scripts (`deploy_agentcore.py`, `invoke_agent.py`, `cleanup.py`) |
-| `04-agentcore-observability/cdk/` | Demo 04 as one CDK stack `TravelAgentObservabilityStack` (`app.py`, `stack.py`) |
-| `cdk/agentcore/agentcore_gateway.py` | L2 `Gateway` with AWS_IAM inbound auth + one Lambda per tool from `tool_schemas/tools.json` |
-| `cdk/agentcore/agentcore_runtime.py` | L2 `Runtime`, direct-code zip on Python 3.13, entrypoint `opentelemetry-instrument travel_agent.py` |
-| `cdk/agent_files/travel_agent.py` | Runtime entrypoint; MCP client signs Gateway calls with SigV4 (`mcp-proxy-for-aws`, service `bedrock-agentcore`) |
-| `cdk/lambda_tools/<tool>/` | Tool Lambdas (`search_flights` reads the Duffel key from Secrets Manager, `book_flight` writes DynamoDB) |
+Demos 01-03 (local, need a model key and Duffel key in `.env`, see each `.env.example`):
 
-## Commands (CDK path)
+```bash
+cd 01-agent-metrics && uv pip install -r requirements.txt && uv run python test_agent_metrics.py
+```
+
+Demo 04, CDK path (the check is `cdk synth`; there are no tests or linters):
 
 ```bash
 cd 04-agentcore-observability/cdk
 uv venv --python 3.13 && source .venv/bin/activate && uv pip install -r requirements.txt
-./create_deployment_package.sh          # builds agent_files/deployment_package/ (ARM64 wheels, no Docker)
+./create_deployment_package.sh          # ARM64 wheels into agent_files/deployment_package/, no Docker
+cdk synth                               # must pass before finishing
 aws secretsmanager create-secret --name travel-agent/duffel-api-key --secret-string "duffel_test_..."
-cdk synth                               # no tests in this repo; synth is the check
-cdk deploy TravelAgentObservabilityStack
-cdk destroy TravelAgentObservabilityStack   # then delete the secret (see cdk/README.md)
+cdk deploy TravelAgentObservabilityStack [-c bedrock_model_id=<model-or-profile-id>]
+cdk destroy TravelAgentObservabilityStack   # then delete the secret, see cdk/README.md
 ```
 
 Use `AWS_PROFILE=<your-profile>` in the shell; never write profile names or account IDs in files.
 
-## Dependencies
+## Map
 
-CDK: `aws-cdk-lib==2.279.0`, `constructs==10.8.1`, CDK CLI v2, Python 3.13, `uv`.
-Runtime: `strands-agents[otel]==1.69.0`, `bedrock-agentcore==1.30.0`, `mcp==2.3.0`,
-`mcp-proxy-for-aws==2.0.1`, `aws-opentelemetry-distro==0.24.0`. Default model
-`global.anthropic.claude-sonnet-4-6` (context `bedrock_model_id`).
+- `04-agentcore-observability/boto3/`: demo 04 with boto3 scripts (`deploy_agentcore.py`, `invoke_agent.py`, `cleanup.py`). Python 3.11 and a different default model than the CDK path.
+- `04-agentcore-observability/cdk/agentcore/`: L2 `Gateway` (AWS_IAM inbound auth, one Lambda per tool from `tool_schemas/tools.json`) and `Runtime` (direct-code zip).
+- `04-agentcore-observability/cdk/agent_files/travel_agent.py`: runtime entrypoint; its MCP client signs Gateway calls with SigV4 (`mcp-proxy-for-aws`, service `bedrock-agentcore`).
+- Folders 01-03 each carry their own copy of `travel_tools.py`.
 
-## Conventions and gotchas
+## Gotchas
 
-- No Docker: Lambdas and the runtime are zip assets.
-- Least privilege: the runtime role gets `bedrock-agentcore:InvokeGateway` on this gateway only and
-  `bedrock:InvokeModel*` on the configured model/profile only; each tool Lambda has its own role.
-- `Gateway.add_lambda_target` grants the gateway role `lambda:InvokeFunction` but does not make the
-  target depend on that policy. The target create call validates the permission, so each target
-  has `node.add_dependency(gateway.role)`; removing it makes the first deploy fail with
-  "Gateway execution role lacks permission to invoke Lambda function".
-- Resource names are fixed and shared with the boto3 path (`FlightBookings`, `TravelAgentRuntime`):
-  do not deploy both paths in the same account/region.
+- No Docker on the CDK path: Lambdas and the runtime are zip assets. `agent_files/deployment_package/` is generated and git-ignored; rebuild it with `./create_deployment_package.sh`, never hand-edit it.
+- Runtime deps are pinned in `cdk/agent_files/requirements.txt` (separate from `cdk/requirements.txt`, which holds CDK only).
+- Each gateway target has `node.add_dependency(gateway.role)` (`agentcore_gateway.py`). `add_lambda_target` grants the invoke permission but adds no dependency, and the target create call validates it. Removing the line fails the first deploy with "Gateway execution role lacks permission to invoke Lambda function".
+- Resource names are fixed and shared by both demo 04 paths (`FlightBookings`, `TravelAgentRuntime`): never deploy both in one account/region.
+- Least privilege is deliberate: the runtime role gets `bedrock-agentcore:InvokeGateway` on this gateway only and `bedrock:InvokeModel*` on the configured model only; each tool Lambda has its own role, and only `search_flights` reads the Duffel secret.
+- The Duffel key lives in Secrets Manager, created outside the stack, so `cdk destroy` does not remove it.
+- Default model is `global.anthropic.claude-sonnet-4-6`, set in `cdk/stack.py`.
 
-## Current state
+## Boundaries
 
-- PR #1 (branch `factory/obs-pr1`): Gateway moved from `authorizer_type=NONE` to AWS_IAM, L1 → L2
-  constructs, Duffel key in Secrets Manager, scoped roles, Python 3.13, pinned deps.
-- Review fix: gateway targets now depend on the gateway role policy (first deploy failed without it).
-  Tested end to end: unsigned MCP call → 401, SigV4-signed `tools/list` and `tools/call` → 200,
-  runtime invoke reaches the Gateway tools.
-- READMEs aligned with the code: CDK path uses Python 3.13, `global.anthropic.claude-sonnet-4-6`, Duffel key in
-  Secrets Manager, and the shared-names warning appears in the demo 04 and boto3 READMEs (boto3 path stays on Python 3.11).
+- Always: run `cdk synth` after changing anything under `04-agentcore-observability/cdk/`; keep the CDK and boto3 READMEs consistent with the code they describe.
+- Ask first: bumping pinned versions, changing IAM permissions or gateway auth, adding a dependency.
+- Never: commit `.env`, API keys, account IDs or ARNs; run `cdk deploy` or `cdk destroy` without approval; hand-edit generated files (`cdk.out/`, `deployment_package/`).
